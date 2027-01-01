@@ -33,6 +33,7 @@ function show(view) {
   document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === view));
   if (view === "approach") requestAnimationFrame(drawMap);
   if (view === "landing") requestAnimationFrame(drawReport);
+  if (view === "boards") renderBoards(state.data);
 }
 
 $("airport").addEventListener("input", () => {
@@ -137,6 +138,45 @@ document.addEventListener("click", (event) => {
   if (!event.target.closest(".picker")) closePickers();
 });
 $("installPanel").onclick = () => send("panel");
+$("signInGoogle").onclick = () => send("signIn", { provider: "google" });
+$("signInMicrosoft").onclick = () => send("signIn", { provider: "microsoft" });
+$("signOut").onclick = () => send("signOut");
+$("saveCallsign").onclick = () => send("saveCallsign", { callsign: $("callsign").value });
+$("deleteAccount").onclick = () => {
+  if (confirm("Delete this leaderboard account, public rows, and stored recordings? Local History on this PC stays.")) send("deleteAccount");
+};
+$("loadBoard").onclick = () => send("loadBoard", { airport: $("boardAirport").value, family: $("boardFamily").value });
+$("openPublicBoard").onclick = () => send("openPublicBoard");
+$("submitLanding").onclick = () => {
+  const submit = state.data && state.data.submit ? state.data.submit : {};
+  if (!submit.signedIn || !submit.hasCallsign) {
+    show("settings");
+    return;
+  }
+  send("submitLanding", { id: submit.landingId });
+};
+$("boardAirport").addEventListener("input", () => {
+  const query = $("boardAirport").value.trim();
+  if (query.length < 2) {
+    $("boardSearchResults").innerHTML = "";
+    return;
+  }
+  send("search", { query });
+});
+$("boardSearchResults").addEventListener("click", (event) => {
+  const row = event.target.closest("[data-ident]");
+  if (!row) return;
+  $("boardAirport").value = row.dataset.ident;
+  $("boardSearchResults").innerHTML = "";
+  send("loadBoard", { airport: row.dataset.ident, family: $("boardFamily").value });
+});
+$("boardFamily").onchange = () => send("loadBoard", { airport: $("boardAirport").value, family: $("boardFamily").value });
+$("boardRows").addEventListener("click", (event) => {
+  const row = event.target.closest("tr[data-id]");
+  if (!row) return;
+  send("openBoardEntry", { airport: $("boardAirport").value, id: row.dataset.id });
+  show("landing");
+});
 ["distance", "height", "pattern"].forEach((id) => {
   $(id).addEventListener("change", () => {
     if (id === "distance" || id === "pattern") applyMatchedHeight();
@@ -344,6 +384,8 @@ window.coachUpdate = function (data) {
   $("footer").className = "footer " + (data.connected ? "online" : data.status && data.status.toLowerCase().includes("closed") ? "offline" : "waiting");
   $("footerAircraft").textContent = data.aircraft && data.aircraft.title ? `Aircraft: ${data.aircraft.title}` : "Aircraft: not loaded";
   $("footerAirport").textContent = data.airport ? `${data.airport.ident}${data.setup && data.setup.runwayIdent ? " · runway " + data.setup.runwayIdent : ""}` : "";
+  $("footerAccount").textContent = data.account && data.account.callsign ? data.account.callsign : (data.account && data.account.signedIn ? "Signed in" : "");
+  $("footerUpdate").textContent = data.updateStatus || "";
   renderApproachSetup(data);
   if ($("winMax")) $("winMax").textContent = data.maximized ? "❐" : "□";
   renderAircraft(data.aircraft);
@@ -429,6 +471,9 @@ window.coachUpdate = function (data) {
     $("keyTest").className = data.keyTest === "Key works." ? "key-status saved" : data.keyTest.indexOf("failed") >= 0 || data.keyTest.indexOf("Paste") >= 0 ? "key-status pending" : "muted";
   }
   renderHistory(data.history || []);
+  renderAccount(data);
+  renderBoards(data);
+  renderSubmit(data);
   if (data.report) {
     renderReport(data.report, data.celebrate && !(data.settings && data.settings.continuationMode), data);
     const reportKey = [data.report.airport, data.report.runway, data.report.score, Math.round(data.report.touchdownDistanceFt || 0)].join("|");
@@ -896,6 +941,47 @@ function openHistoryRow(id) {
   send("history", { id });
   if (!(window.chrome && window.chrome.webview) && state.data && state.data.report) renderReport(state.data.report, false, state.data);
   show("landing");
+}
+
+function renderAccount(data) {
+  const account = data && data.account ? data.account : {};
+  $("signedOutAccount").hidden = !!account.signedIn;
+  $("signedInAccount").hidden = !account.signedIn;
+  $("accountCallsign").textContent = account.callsign || "Choose a callsign";
+  $("accountProvider").textContent = account.provider ? "Signed in with " + account.provider : "";
+  if (account.callsign && !$("callsign").matches(":focus")) $("callsign").value = account.callsign;
+  $("accountStatus").textContent = account.status || "";
+  if (account.privacy) $("privacyNotice").textContent = account.privacy;
+  if (data && data.updateStatus) $("updateStatus").textContent = data.updateStatus;
+}
+
+function renderSubmit(data) {
+  const submit = data && data.submit ? data.submit : {};
+  const showBar = !!(data && data.report);
+  $("submitBar").hidden = !showBar;
+  if (!showBar) return;
+  const button = $("submitLanding");
+  if (submit.submittedId) button.textContent = "Submitted";
+  else if (!submit.signedIn) button.textContent = "Sign in to submit";
+  else if (!submit.hasCallsign) button.textContent = "Choose a callsign to submit";
+  else button.textContent = "Submit to " + (submit.airport || "airport") + " board";
+  button.disabled = !!submit.submittedId || submit.canSubmit === false;
+  $("submitStatus").textContent = submit.status || (submit.canSubmit === false ? "This saved landing has no recording, so it cannot be submitted." : "");
+}
+
+function renderBoards(data) {
+  if (!$("boardRows")) return;
+  if (data && data.searchResults && state.view === "boards") {
+    $("boardSearchResults").innerHTML = (data.searchResults || []).map((item) =>
+      `<button type="button" data-ident="${item.ident}">${item.ident} ${item.name || ""}</button>`
+    ).join("");
+  }
+  if (data && data.boardAirport && !$("boardAirport").matches(":focus") && !$("boardAirport").value) $("boardAirport").value = data.boardAirport;
+  $("boardStatus").textContent = (data && data.boardError) || "";
+  const rows = data && data.board && data.board.rows ? data.board.rows : [];
+  $("boardRows").innerHTML = rows.map((row) =>
+    `<tr data-id="${row.submissionId}"><td>${row.rank}</td><td>${row.callsign || ""}</td><td>${row.aircraftTitle || ""}</td><td>${row.aircraftFamily || ""}</td><td>${row.runway || ""}</td><td>${row.score}</td><td>${row.grade || ""}</td><td>${row.windKt} kt</td><td>${row.touchdownUtc ? new Date(row.touchdownUtc).toLocaleString() : ""}</td></tr>`
+  ).join("");
 }
 
 function renderHistory(rows) {

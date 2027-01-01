@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Velopack;
 
 namespace MsfsLandingCoach;
 
@@ -10,12 +11,17 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+
         using var mutex = new Mutex(true, MutexName, out var created);
         if (!created)
         {
             ActivateExisting();
             return;
         }
+
+        UpdateService.ApplyPendingOnLaunch();
+        UpdateService.RefreshInstalledPanel();
 
         ApplicationConfiguration.Initialize();
         Application.Run(new MainForm());
