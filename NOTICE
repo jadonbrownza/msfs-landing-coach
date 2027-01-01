@@ -1,0 +1,12 @@
+MSFS Landing Coach
+Copyright BROWNKAPITAAL.COM developers
+MIT License
+
+Third-party files included in Setup.exe and the portable zip:
+
+- SimConnect.dll
+- Microsoft.FlightSimulator.SimConnect.dll
+
+Those two files are Microsoft files from the Microsoft Flight Simulator SDK.
+They are not MIT-licensed. They stay under the MSFS SDK terms. They are not
+stored in this git repository.

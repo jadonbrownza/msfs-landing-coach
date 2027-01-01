@@ -32,6 +32,8 @@ internal sealed class AppSettings
     public bool WindowMaximized { get; set; }
     public int SidebarWidth { get; set; } = 220;
     public bool SidebarCollapsed { get; set; }
+    public string SessionProtected { get; set; } = "";
+    public bool HasSession => !string.IsNullOrWhiteSpace(SessionProtected);
 
     public string? GetOpenAiKey()
     {
@@ -57,6 +59,41 @@ internal sealed class AppSettings
         var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Trim()), null, DataProtectionScope.CurrentUser);
         OpenAiKeyProtected = Convert.ToBase64String(bytes);
     }
+
+    public AuthTokens? GetSession()
+    {
+        if (string.IsNullOrWhiteSpace(SessionProtected)) return null;
+        try
+        {
+            var bytes = ProtectedData.Unprotect(Convert.FromBase64String(SessionProtected), null, DataProtectionScope.CurrentUser);
+            return JsonSerializer.Deserialize<AuthTokens>(Encoding.UTF8.GetString(bytes));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public void SetSession(AuthTokens? tokens)
+    {
+        if (tokens == null || string.IsNullOrWhiteSpace(tokens.RefreshToken))
+        {
+            SessionProtected = "";
+            return;
+        }
+        var json = JsonSerializer.Serialize(tokens);
+        var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
+        SessionProtected = Convert.ToBase64String(bytes);
+    }
+}
+
+internal sealed class AuthTokens
+{
+    public string AccessToken { get; set; } = "";
+    public string RefreshToken { get; set; } = "";
+    public string ExpiresUtc { get; set; } = "";
+    public string Provider { get; set; } = "";
+    public string Callsign { get; set; } = "";
 }
 
 internal static class AppStorage
@@ -64,10 +101,12 @@ internal static class AppStorage
     public static string Root { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MsfsLandingCoach");
     public static string DatabasePath => Path.Combine(Root, "landings.db");
     public static string SettingsPath => Path.Combine(Root, "settings.json");
+    public static string RecordingsPath => Path.Combine(Root, "recordings");
 
     public static void Ensure()
     {
         Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(RecordingsPath);
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
@@ -87,15 +126,17 @@ internal static class AppStorage
             );
             """;
         cmd.ExecuteNonQuery();
-        try
-        {
-            cmd.CommandText = "ALTER TABLE landing ADD COLUMN report_json TEXT";
-            cmd.ExecuteNonQuery();
-        }
-        catch (SqliteException)
-        {
-            // The column is already there on a database created by this version.
-        }
+        AddColumn(cmd, "report_json TEXT");
+        AddColumn(cmd, "record_schema INTEGER");
+        AddColumn(cmd, "samples_json TEXT");
+        AddColumn(cmd, "record_json TEXT");
+        AddColumn(cmd, "aircraft_family TEXT");
+        AddColumn(cmd, "app_version TEXT");
+        AddColumn(cmd, "scorer_version TEXT");
+        AddColumn(cmd, "coach_started INTEGER");
+        AddColumn(cmd, "free_flight INTEGER");
+        AddColumn(cmd, "crash INTEGER");
+        AddColumn(cmd, "submitted_id TEXT");
     }
 
     public static AppSettings LoadSettings()
@@ -115,14 +156,18 @@ internal static class AppStorage
         File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
     }
 
-    public static long SaveLanding(string aircraft, string airport, string runway, LandingScore score, string debrief, string? aiDebrief, WeatherSnapshot weather, LandingReport report)
+    public static long SaveLanding(string aircraft, string airport, string runway, LandingScore score, string debrief, string? aiDebrief, WeatherSnapshot weather, LandingReport report, LandingRecord? record = null)
     {
         Ensure();
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            INSERT INTO landing (touchdown_utc, aircraft, airport, runway, score, grade, debrief, ai_debrief, weather_json, score_json, report_json)
-            VALUES ($utc, $aircraft, $airport, $runway, $score, $grade, $debrief, $ai, $weather, $scoreJson, $report);
+            INSERT INTO landing (
+                touchdown_utc, aircraft, airport, runway, score, grade, debrief, ai_debrief, weather_json, score_json, report_json,
+                record_schema, samples_json, record_json, aircraft_family, app_version, scorer_version, coach_started, free_flight, crash)
+            VALUES (
+                $utc, $aircraft, $airport, $runway, $score, $grade, $debrief, $ai, $weather, $scoreJson, $report,
+                $schema, $samples, $record, $family, $app, $scorer, $coach, $free, $crash);
             SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("$report", JsonSerializer.Serialize(report, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
@@ -136,7 +181,21 @@ internal static class AppStorage
         cmd.Parameters.AddWithValue("$ai", (object?)aiDebrief ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$weather", JsonSerializer.Serialize(weather));
         cmd.Parameters.AddWithValue("$scoreJson", JsonSerializer.Serialize(score));
-        return (long)(cmd.ExecuteScalar() ?? 0L);
+        cmd.Parameters.AddWithValue("$schema", record?.RecordSchema ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$samples", record == null ? DBNull.Value : JsonSerializer.Serialize(record.Samples, LandingRecord.JsonOptions));
+        cmd.Parameters.AddWithValue("$record", record == null ? DBNull.Value : record.ToJson());
+        cmd.Parameters.AddWithValue("$family", record?.AircraftFamily ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$app", record?.AppVersion ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$scorer", record?.ScorerVersion ?? (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$coach", record == null ? DBNull.Value : record.CoachStarted ? 1 : 0);
+        cmd.Parameters.AddWithValue("$free", record == null ? DBNull.Value : record.FreeFlight ? 1 : 0);
+        cmd.Parameters.AddWithValue("$crash", record == null ? DBNull.Value : record.Crash ? 1 : 0);
+        var id = (long)(cmd.ExecuteScalar() ?? 0L);
+        if (record != null)
+        {
+            File.WriteAllBytes(RecordingFile(id), record.ToGzip());
+        }
+        return id;
     }
 
     public static List<HistoryRow> LoadHistory()
@@ -144,11 +203,16 @@ internal static class AppStorage
         Ensure();
         using var db = Open();
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT id, touchdown_utc, aircraft, airport, runway, score, grade, debrief, ai_debrief, report_json FROM landing ORDER BY id DESC LIMIT 200";
+        cmd.CommandText = """
+            SELECT id, touchdown_utc, aircraft, airport, runway, score, grade, debrief, ai_debrief, report_json,
+                   record_json, submitted_id
+            FROM landing ORDER BY id DESC LIMIT 200
+            """;
         using var reader = cmd.ExecuteReader();
         var rows = new List<HistoryRow>();
         while (reader.Read())
         {
+            var recordJson = reader.FieldCount > 10 && !reader.IsDBNull(10) ? reader.GetString(10) : "";
             rows.Add(new HistoryRow
             {
                 Id = reader.GetInt64(0),
@@ -160,10 +224,60 @@ internal static class AppStorage
                 Grade = reader.IsDBNull(6) ? "" : reader.GetString(6),
                 Debrief = reader.IsDBNull(7) ? "" : reader.GetString(7),
                 AiDebrief = reader.IsDBNull(8) ? "" : reader.GetString(8),
-                ReportJson = reader.FieldCount > 9 && !reader.IsDBNull(9) ? reader.GetString(9) : ""
+                ReportJson = reader.FieldCount > 9 && !reader.IsDBNull(9) ? reader.GetString(9) : "",
+                CanSubmit = !string.IsNullOrWhiteSpace(recordJson),
+                SubmittedId = reader.FieldCount > 11 && !reader.IsDBNull(11) ? reader.GetString(11) : ""
             });
         }
         return rows;
+    }
+
+    public static HistoryRow? LoadHistoryRow(long id)
+    {
+        return LoadHistory().FirstOrDefault(row => row.Id == id);
+    }
+
+    public static LandingRecord? LoadRecord(long id)
+    {
+        Ensure();
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT record_json FROM landing WHERE id = $id";
+        cmd.Parameters.AddWithValue("$id", id);
+        var json = cmd.ExecuteScalar() as string;
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            var file = RecordingFile(id);
+            if (!File.Exists(file)) return null;
+            return LandingRecord.FromGzip(File.ReadAllBytes(file));
+        }
+        return LandingRecord.FromJson(json);
+    }
+
+    public static void MarkSubmitted(long id, string submissionId)
+    {
+        Ensure();
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE landing SET submitted_id = $sid WHERE id = $id";
+        cmd.Parameters.AddWithValue("$sid", submissionId);
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.ExecuteNonQuery();
+    }
+
+    public static string RecordingFile(long id) => Path.Combine(RecordingsPath, id + ".json.gz");
+
+    private static void AddColumn(SqliteCommand cmd, string definition)
+    {
+        try
+        {
+            cmd.CommandText = "ALTER TABLE landing ADD COLUMN " + definition;
+            cmd.ExecuteNonQuery();
+        }
+        catch (SqliteException)
+        {
+            // The column is already there on a database created by this version.
+        }
     }
 
     private static SqliteConnection Open()
@@ -186,4 +300,6 @@ internal sealed class HistoryRow
     public string Debrief { get; set; } = "";
     public string AiDebrief { get; set; } = "";
     public string ReportJson { get; set; } = "";
+    public bool CanSubmit { get; set; }
+    public string SubmittedId { get; set; } = "";
 }

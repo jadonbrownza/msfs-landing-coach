@@ -45,6 +45,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg>
         <span>History</span>
       </button>
+      <button data-view="boards" class="nav" aria-label="Boards" data-tip="Boards">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9"/><path d="M12 19V5"/><path d="M19 19v-7"/></svg>
+        <span>Boards</span>
+      </button>
       <button data-view="settings" class="nav" aria-label="Settings" data-tip="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 7.2l1.9 1.1M17.3 15.7l1.9 1.1M4.8 16.8l1.9-1.1M17.3 8.3l1.9-1.1"/></svg>
         <span>Settings</span>
@@ -160,6 +164,10 @@
         <div id="landingPlace" class="map-place" hidden></div>
         <p id="landingMeta">The debrief appears after touchdown.</p>
         <p id="landingStart" class="muted" hidden></p>
+        <div id="submitBar" class="submit-bar" hidden>
+          <button id="submitLanding" class="primary" type="button">Submit to leaderboard</button>
+          <p id="submitStatus" class="muted"></p>
+        </div>
       </header>
       <div id="landingEmpty" class="empty">No landing yet.</div>
       <div id="landingBody" class="landing-stack" hidden>
@@ -208,6 +216,35 @@
         </div>
       </div>
       <div id="historyList" class="history"></div>
+    </section>
+
+    <section id="boards" class="view">
+      <header>
+        <h1>Boards</h1>
+        <p>Anyone can view an airport board. Submitting a landing needs Google or Microsoft sign-in.</p>
+      </header>
+      <div class="card controls boards-controls">
+        <label>Airport, city, or code <input id="boardAirport" value="" placeholder="FAOR" /></label>
+        <div id="boardSearchResults" class="results"></div>
+        <label>Aircraft family
+          <select id="boardFamily">
+            <option value="any">Any</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button id="loadBoard" class="primary" type="button">Open board</button>
+          <button id="openPublicBoard" type="button">Open public web board</button>
+        </div>
+        <p id="boardStatus" class="muted"></p>
+      </div>
+      <div class="card">
+        <table id="boardTable">
+          <thead>
+            <tr><th>Rank</th><th>Callsign</th><th>Title</th><th>Family</th><th>Runway</th><th>Score</th><th>Grade</th><th>Wind</th><th>Date</th></tr>
+          </thead>
+          <tbody id="boardRows"></tbody>
+        </table>
+      </div>
     </section>
 
     <section id="settings" class="view">
@@ -298,7 +335,29 @@
           </div>
         </div>
         <div class="card controls">
+          <div class="card-title">Leaderboard account</div>
+          <p class="muted" id="privacyNotice">Practice stays on this PC. A leaderboard submit stores the callsign, score, wind, aircraft title, and the full landing recording on the server. The provider email is not stored. You can delete the account here.</p>
+          <div id="signedOutAccount">
+            <div class="actions">
+              <button id="signInGoogle" type="button">Sign in with Google</button>
+              <button id="signInMicrosoft" type="button">Sign in with Microsoft</button>
+            </div>
+          </div>
+          <div id="signedInAccount" hidden>
+            <p id="accountCallsign" class="map-title"></p>
+            <p id="accountProvider" class="muted"></p>
+            <label>Callsign <input id="callsign" maxlength="24" placeholder="3 to 24 characters" /></label>
+            <div class="actions">
+              <button id="saveCallsign" type="button">Save callsign</button>
+              <button id="signOut" type="button">Sign out</button>
+              <button id="deleteAccount" type="button">Delete account</button>
+            </div>
+          </div>
+          <p id="accountStatus" class="muted"></p>
+        </div>
+        <div class="card controls">
           <div class="card-title">About</div>
+          <p id="updateStatus" class="muted">Version 1.0.0</p>
           <a class="bk-credit about-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>This software is written by BROWNKAPITAAL.COM developers.</span></a>
         </div>
       </div>
@@ -310,6 +369,8 @@
     <span class="conn-state"><i class="dot"></i><span id="conn">Waiting for MSFS</span></span>
     <span id="footerAircraft">Aircraft: not loaded</span>
     <span id="footerAirport"></span>
+    <span id="footerAccount"></span>
+    <span id="footerUpdate"></span>
     <a class="bk-credit footer-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>Written by BROWNKAPITAAL.COM developers</span></a>
   </footer>
 

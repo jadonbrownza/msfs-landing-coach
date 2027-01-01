@@ -14,3 +14,11 @@ settings.json
 *.pfx
 .env
 .env.*
+publish/
+Releases/
+*.nupkg
+server/.dev.vars
+server/.wrangler/
+server/node_modules/
+server/dist/
+

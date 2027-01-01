@@ -10,7 +10,7 @@ MSFS Landing Coach is an open-source approach and landing coach for Microsoft Fl
    - `SimConnect.dll`
 3. Run `dotnet test` and `dotnet build src/MsfsLandingCoach/MsfsLandingCoach.csproj -c Release`.
 
-Do not commit SimConnect binaries, API keys, or personal landing databases.
+Do not commit SimConnect binaries, API keys, Worker secrets, or personal landing databases. The leaderboard Worker lives in `server/`.
 
 ## Scope
 

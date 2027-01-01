@@ -1,0 +1,20 @@
+name = "msfs-landing-coach-api"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "msfs-landing-coach"
+database_id = "replace-after-jadon-creates-d1"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "RECORDS"
+bucket_name = "msfs-landing-coach-records"
+
+[vars]
+PUBLIC_ORIGIN = "https://msfs-landing-coach-api.workers.dev"
+GOOGLE_CLIENT_ID = ""
+MICROSOFT_CLIENT_ID = ""
+TURNSTILE_SITE_KEY = ""

@@ -36,14 +36,36 @@ It is useful if you want to:
 
 It is a practice coach for simulation. It is not a certified training device, and it is not affiliated with Microsoft or Asobo Studio.
 
+## Download
+
+Windows 10 or 11, MSFS 2024, and a free flight loaded before placing the aircraft.
+
+When the first public release is published, download signed `Setup.exe` from the [latest GitHub Release](https://github.com/jadonbrownza/msfs-landing-coach/releases/latest). The portable zip is attached beside it for people who will not run the installer.
+
+Setup installs the coach and starts it. The .NET Desktop Runtime is not required for the installed copy. The app checks for updates when it opens. A newer release downloads in the background and is applied the next time the coach starts. It does not close during a flight. Portable copies do not follow the installed updater path.
+
+Practice works with no account. Anyone can view an airport board in the app or on the public web board. Submitting a landing needs Google or Microsoft sign-in and a unique callsign.
+
+`Setup.exe` includes `SimConnect.dll` and `Microsoft.FlightSimulator.SimConnect.dll`. Those files are Microsoft files under the MSFS SDK terms. They are not stored in this repository. See [NOTICE](NOTICE).
+
+Privacy: practice stays on this PC. A leaderboard submit stores the callsign, score, wind, aircraft title, and the full landing recording on the server. The provider email is not stored. You can delete the account in Settings. The privacy notice wording is reviewed before the first public sign-in.
+
+The first GitHub Release is published only when the signed pack, the live leaderboard Worker, and that review are ready.
+
 ## Requirements
+
+Installed users:
 
 - Windows 10 or 11
 - Microsoft Flight Simulator 2024
 - A free flight loaded in the sim before placing the aircraft
-- Microsoft Edge WebView2 Runtime (normally already present on current Windows)
+- Microsoft Edge WebView2 Runtime (normally already present on current Windows; Setup installs it when it is missing)
+
+Contributors who build from source also need:
+
 - .NET 8 Desktop Runtime to run a built copy of the app
 - .NET 8 SDK to build from source
+- The Microsoft SimConnect libraries from the MSFS 2024 SDK
 
 The Microsoft SimConnect libraries are not stored in this repository. See [Build](#build).
 
@@ -178,6 +200,16 @@ The app works without an API key. If you save an OpenAI key in **Settings**, the
 - Save each scored landing on this PC.
 - List recent landings with score, airport, runway, aircraft, grade, and time.
 - Open a saved landing to see the same debrief again.
+- Newly graded landings keep the raw samples so a signed-in pilot can submit them. Older source-build rows without samples stay local-only.
+
+### Boards and optional sign-in
+
+- Open **Boards**, search for an airport, and filter by aircraft family. The row still shows the exact simulator title.
+- Signed-out pilots can practise and view boards. Anyone can open the public web board without installing the coach.
+- Sign in with Google or Microsoft. There is no typed email-and-password form. After first sign-in, choose a unique callsign of 3 to 24 characters.
+- After a scored landing, including a free-flight landing or a crash, a signed-in pilot can **Submit to leaderboard**. Submit is never automatic. There is no minimum score.
+- A pilot can submit at most 20 landings per day. The claimed score and wind appear on the board immediately.
+- Settings includes Sign out, Delete account, and the short privacy notice.
 
 ### Aircraft
 
@@ -202,7 +234,8 @@ The desktop app must stay open for the panel to connect. Restart the sim after i
 - Optional OpenAI key and model
 - In-sim panel install
 - Landings stay in `%LOCALAPPDATA%\MsfsLandingCoach\landings.db`
-- The OpenAI key is stored with Windows protection in the local settings file and is never written to the landing database
+- The OpenAI key and the leaderboard session are stored with Windows protection in the local settings file and are never written to the landing database
+- Installed updates replace the program files. Landing history stays in `%LOCALAPPDATA%\MsfsLandingCoach`
 
 ## Build
 
@@ -220,6 +253,14 @@ dotnet build src/MsfsLandingCoach/MsfsLandingCoach.csproj -c Release
 ```
 
 The app is `src/MsfsLandingCoach/bin/Release/net8.0-windows/MsfsLandingCoach.exe`. `SimConnect.dll` is copied next to it when it is present in `lib/`.
+
+A self-contained Windows publish, used for the installer, is:
+
+```powershell
+dotnet publish src/MsfsLandingCoach/MsfsLandingCoach.csproj -c Release -r win-x64 --self-contained true -p:Version=1.0.0 -o publish
+```
+
+`scripts/pack-unsigned.ps1` builds an unsigned Velopack pack for local testing. The public 1.0.0 pack is signed with Azure Artifact Signing on Jadon's Windows PC. Do not commit SimConnect DLLs, secrets, or local landing records.
 
 To start a debug build:
 

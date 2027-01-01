@@ -62,6 +62,17 @@ internal sealed class MainForm : Form
     private bool _releaseScenery;
     private string _loadingText = "";
     private int _continueToken;
+    private readonly LeaderboardClient _leaderboard = new();
+    private AuthTokens? _session;
+    private long? _activeLandingId;
+    private string _boardAirport = "";
+    private string _boardFamily = "any";
+    private object? _board;
+    private string _boardError = "";
+    private object? _boardEntry;
+    private string _accountStatus = "";
+    private string _submitStatus = "";
+    private bool _accountBusy;
 
     public MainForm()
     {
@@ -77,6 +88,7 @@ internal sealed class MainForm : Form
         BackColor = Color.FromArgb(16, 20, 26);
         _web.DefaultBackgroundColor = Color.FromArgb(255, 16, 20, 26);
         _settings = AppStorage.LoadSettings();
+        _session = _settings.GetSession();
         RestoreWindowPlacement();
         _catalog = LoadCatalog();
         Controls.Add(_web);
@@ -241,6 +253,8 @@ internal sealed class MainForm : Form
         };
         _web.CoreWebView2.Navigate("https://coach.local/index.html");
         TryConnect();
+        UpdateService.StartBackgroundCheck();
+        _ = RestoreSessionAsync();
     }
 
     private async Task OnMessage(string json)
@@ -339,6 +353,30 @@ internal sealed class MainForm : Form
                     break;
                 case "history":
                     OpenHistory(root.GetProperty("id").GetInt64());
+                    break;
+                case "signIn":
+                    await SignInAsync(root.GetProperty("provider").GetString() ?? "");
+                    break;
+                case "signOut":
+                    await SignOutAsync();
+                    break;
+                case "saveCallsign":
+                    await SaveCallsignAsync(root.GetProperty("callsign").GetString() ?? "");
+                    break;
+                case "deleteAccount":
+                    await DeleteAccountAsync();
+                    break;
+                case "loadBoard":
+                    await LoadBoardAsync(root);
+                    break;
+                case "openBoardEntry":
+                    await OpenBoardEntryAsync(root);
+                    break;
+                case "submitLanding":
+                    await SubmitLandingAsync(root);
+                    break;
+                case "openPublicBoard":
+                    OpenExternal(ReleaseConfig.PublicBoardUrl + (string.IsNullOrWhiteSpace(_boardAirport) ? "" : "/" + _boardAirport));
                     break;
                 case "sidebar":
                     _settings.SidebarWidth = Math.Clamp(root.GetProperty("width").GetInt32(), 168, 360);
@@ -727,6 +765,7 @@ internal sealed class MainForm : Form
             samples = ApproachReset.Trim(samples, setup);
             var score = LandingScorer.Score(samples, runway, weather, profile, crashSummary, setup);
             var report = LandingReportBuilder.Build(samples, airport, runway, weather, profile, score, "", null, setup);
+            var record = BuildRecord(samples, airport, runway, weather, profile, setup, crashSummary, score, report, snapshot.Title);
             var key = _settings.GetOpenAiKey();
             string debrief;
             string? ai = null;
@@ -744,7 +783,9 @@ internal sealed class MainForm : Form
             }
             report.Debrief = debrief;
             report.AiDebrief = ai ?? "";
-            AppStorage.SaveLanding(profile.Title, airport.Ident, runway.Ident, score, debrief, ai, weather, report);
+            record.Report = report;
+            _activeLandingId = AppStorage.SaveLanding(profile.Title, airport.Ident, runway.Ident, score, debrief, ai, weather, report, record);
+            _submitStatus = "";
             _airport = airport;
             _runway = runway;
             _airportIdent = airport.Ident;
@@ -1192,6 +1233,8 @@ internal sealed class MainForm : Form
             : JsonSerializer.Deserialize<LandingReport>(row.ReportJson, _json);
         _celebrate = false;
         _liveReport = false;
+        _activeLandingId = row.Id;
+        _submitStatus = row.CanSubmit ? "" : "This saved landing has no recording, so it cannot be submitted.";
         Push();
     }
 
@@ -1305,8 +1348,18 @@ internal sealed class MainForm : Form
                 sidebarCollapsed = _settings.SidebarCollapsed,
                 hasOpenAiKey = _settings.HasOpenAiKey
             },
-            history = AppStorage.LoadHistory().Select(row => new { row.Id, row.Airport, row.Runway, row.Score, row.Grade, row.Aircraft, row.TouchdownUtc }),
-            filterOptions = FilterOptions()
+            history = AppStorage.LoadHistory().Select(row => new { row.Id, row.Airport, row.Runway, row.Score, row.Grade, row.Aircraft, row.TouchdownUtc, row.CanSubmit, row.SubmittedId }),
+            filterOptions = FilterOptions(),
+            updateStatus = UpdateService.Status,
+            appVersion = ReleaseConfig.AppVersion,
+            publicBoardUrl = ReleaseConfig.PublicBoardUrl,
+            account = AccountState(),
+            board = _board,
+            boardError = _boardError,
+            boardAirport = _boardAirport,
+            boardFamily = _boardFamily,
+            boardEntry = _boardEntry,
+            submit = SubmitState()
         };
         _celebrate = false;
         _web.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(payload, _json));
@@ -1502,5 +1555,313 @@ internal sealed class MainForm : Form
                 ? (int)Math.Round(value.GetDouble())
                 : fallback;
         return Math.Clamp(score, 0, 100);
+    }
+
+    private LandingRecord BuildRecord(
+        List<FlightSample> samples,
+        AirportLayout airport,
+        RunwayEnd runway,
+        WeatherSnapshot weather,
+        AircraftProfile profile,
+        ApproachSetup? setup,
+        string? crashSummary,
+        LandingScore score,
+        LandingReport report,
+        string title)
+    {
+        var crash = !string.IsNullOrWhiteSpace(crashSummary);
+        var coachStarted = setup != null;
+        return new LandingRecord
+        {
+            RecordSchema = LandingRecord.CurrentSchema,
+            Samples = samples,
+            Airport = airport,
+            Runway = runway,
+            Weather = weather,
+            Profile = profile,
+            Setup = setup,
+            CrashSummary = crashSummary,
+            ClaimedScore = score.Score,
+            ClaimedGrade = score.Grade,
+            AppVersion = ReleaseConfig.AppVersion,
+            ScorerVersion = LandingRecord.CurrentScorerVersion,
+            TouchdownUtc = DateTime.UtcNow.ToString("o"),
+            AirportIdent = airport.Ident,
+            RunwayIdent = runway.Ident,
+            AircraftTitle = string.IsNullOrWhiteSpace(title) ? profile.Title : title,
+            AircraftFamily = AircraftFamily.FromTitle(string.IsNullOrWhiteSpace(title) ? profile.Title : title),
+            CoachStarted = coachStarted,
+            FreeFlight = !coachStarted,
+            Crash = crash,
+            Report = report
+        };
+    }
+
+    private bool BusyForAccount() =>
+        _loading || _grading || _awaitingScenery || _saving || _watch.Recording;
+
+    private object AccountState() => new
+    {
+        signedIn = _session != null && !string.IsNullOrWhiteSpace(_session.AccessToken),
+        provider = _session?.Provider ?? "",
+        callsign = _session?.Callsign ?? "",
+        status = _accountStatus,
+        busy = _accountBusy,
+        privacy = "Practice stays on this PC. A leaderboard submit stores the callsign, score, wind, aircraft title, and the full landing recording on the server. The provider email is not stored. You can delete the account from Settings."
+    };
+
+    private object SubmitState()
+    {
+        var record = _activeLandingId is long id ? AppStorage.LoadRecord(id) : null;
+        var history = _activeLandingId is long hid ? AppStorage.LoadHistoryRow(hid) : null;
+        return new
+        {
+            landingId = _activeLandingId,
+            canSubmit = record?.CanSubmit == true,
+            submittedId = history?.SubmittedId ?? "",
+            status = _submitStatus,
+            airport = record?.AirportIdent ?? _report?.Airport ?? "",
+            signedIn = _session != null,
+            hasCallsign = !string.IsNullOrWhiteSpace(_session?.Callsign)
+        };
+    }
+
+    private async Task RestoreSessionAsync()
+    {
+        if (_session == null || string.IsNullOrWhiteSpace(_session.RefreshToken)) return;
+        try
+        {
+            _session = await _leaderboard.RefreshAsync(_session);
+            var me = await _leaderboard.MeAsync(_session.AccessToken);
+            _session.Callsign = me.TryGetProperty("callsign", out var callsign) && callsign.ValueKind == JsonValueKind.String ? callsign.GetString() ?? "" : _session.Callsign;
+            _session.Provider = me.TryGetProperty("provider", out var provider) ? provider.GetString() ?? _session.Provider : _session.Provider;
+            PersistSession();
+            BeginInvoke(Push);
+        }
+        catch
+        {
+            // A missing API must not block practice.
+        }
+    }
+
+    private async Task SignInAsync(string provider)
+    {
+        if (BusyForAccount())
+        {
+            _accountStatus = "Finish the current approach, scenery load, or debrief before signing in.";
+            Push();
+            return;
+        }
+        if (provider is not ("google" or "microsoft"))
+        {
+            _accountStatus = "Sign in with Google or Microsoft.";
+            Push();
+            return;
+        }
+
+        _accountBusy = true;
+        _accountStatus = "Complete sign-in in the browser.";
+        Push();
+        try
+        {
+            _session = await _leaderboard.SignInAsync(provider, OpenExternal);
+            PersistSession();
+            _accountStatus = string.IsNullOrWhiteSpace(_session.Callsign)
+                ? "Signed in. Choose a unique callsign before you submit."
+                : "Signed in as " + _session.Callsign + ".";
+        }
+        catch (Exception ex)
+        {
+            _accountStatus = "Sign-in failed: " + ex.Message;
+        }
+        finally
+        {
+            _accountBusy = false;
+            Push();
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        if (_session != null) await _leaderboard.LogoutAsync(_session);
+        _session = null;
+        PersistSession();
+        _accountStatus = "Signed out. Practice stays available.";
+        Push();
+    }
+
+    private async Task SaveCallsignAsync(string callsign)
+    {
+        if (_session == null)
+        {
+            _accountStatus = "Sign in before choosing a callsign.";
+            Push();
+            return;
+        }
+        if (!CallsignRules.TryNormalize(callsign, out var normalized, out var error))
+        {
+            _accountStatus = error;
+            Push();
+            return;
+        }
+
+        try
+        {
+            await EnsureAccessTokenAsync();
+            var saved = await _leaderboard.SaveCallsignAsync(_session!.AccessToken, normalized);
+            _session.Callsign = saved.TryGetProperty("callsign", out var value) ? value.GetString() ?? normalized : normalized;
+            PersistSession();
+            _accountStatus = "Callsign saved.";
+        }
+        catch (Exception ex)
+        {
+            _accountStatus = ex.Message;
+        }
+        Push();
+    }
+
+    private async Task DeleteAccountAsync()
+    {
+        if (_session == null)
+        {
+            _accountStatus = "There is no signed-in account to delete.";
+            Push();
+            return;
+        }
+        try
+        {
+            await EnsureAccessTokenAsync();
+            await _leaderboard.DeleteAccountAsync(_session!.AccessToken);
+            _session = null;
+            PersistSession();
+            _accountStatus = "Account deleted. Local History on this PC is unchanged.";
+        }
+        catch (Exception ex)
+        {
+            _accountStatus = ex.Message;
+        }
+        Push();
+    }
+
+    private async Task LoadBoardAsync(JsonElement root)
+    {
+        _boardAirport = (root.TryGetProperty("airport", out var airport) ? airport.GetString() : _boardAirport) ?? "";
+        _boardAirport = _boardAirport.Trim().ToUpperInvariant();
+        _boardFamily = (root.TryGetProperty("family", out var family) ? family.GetString() : _boardFamily) ?? "any";
+        _boardEntry = null;
+        if (string.IsNullOrWhiteSpace(_boardAirport))
+        {
+            _boardError = "Choose an airport to open its board.";
+            _board = null;
+            Push();
+            return;
+        }
+
+        try
+        {
+            var json = await _leaderboard.GetBoardAsync(_boardAirport, _boardFamily);
+            _board = JsonSerializer.Deserialize<object>(json.GetRawText(), _json);
+            _boardError = "";
+        }
+        catch (Exception ex)
+        {
+            _board = null;
+            _boardError = "The board is unavailable. Practice still works. " + ex.Message;
+        }
+        Push();
+    }
+
+    private async Task OpenBoardEntryAsync(JsonElement root)
+    {
+        var airport = (root.GetProperty("airport").GetString() ?? _boardAirport).Trim().ToUpperInvariant();
+        var id = root.GetProperty("id").GetString() ?? "";
+        try
+        {
+            var json = await _leaderboard.GetEntryAsync(airport, id);
+            _boardEntry = JsonSerializer.Deserialize<object>(json.GetRawText(), _json);
+            if (json.TryGetProperty("report", out var report) && report.ValueKind == JsonValueKind.Object)
+            {
+                _report = JsonSerializer.Deserialize<LandingReport>(report.GetRawText(), _json);
+                _liveReport = false;
+                _celebrate = false;
+            }
+            _boardError = "";
+        }
+        catch (Exception ex)
+        {
+            _boardError = ex.Message;
+        }
+        Push();
+    }
+
+    private async Task SubmitLandingAsync(JsonElement root)
+    {
+        if (BusyForAccount())
+        {
+            _submitStatus = "Finish the current approach, scenery load, or debrief before submitting.";
+            Push();
+            return;
+        }
+
+        long? landingId = _activeLandingId;
+        if (root.TryGetProperty("id", out var idValue) && idValue.TryGetInt64(out var parsed)) landingId = parsed;
+        if (landingId == null)
+        {
+            _submitStatus = "There is no landing to submit.";
+            Push();
+            return;
+        }
+
+        if (_session == null)
+        {
+            _submitStatus = "Sign in to submit.";
+            _accountStatus = "Sign in with Google or Microsoft, then choose a callsign.";
+            Push();
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_session.Callsign))
+        {
+            _submitStatus = "Choose a callsign to submit.";
+            _accountStatus = "Choose a unique callsign, 3 to 24 characters.";
+            Push();
+            return;
+        }
+
+        var record = AppStorage.LoadRecord(landingId.Value);
+        if (record == null || !record.CanSubmit)
+        {
+            _submitStatus = "This landing has no recording, so it cannot be submitted.";
+            Push();
+            return;
+        }
+
+        try
+        {
+            await EnsureAccessTokenAsync();
+            var submissionId = await _leaderboard.SubmitAsync(_session!, record, OpenExternal);
+            AppStorage.MarkSubmitted(landingId.Value, submissionId);
+            _submitStatus = "Submitted. The claimed score is on the board.";
+            _boardAirport = record.AirportIdent;
+            await LoadBoardAsync(JsonDocument.Parse($"{{\"airport\":\"{record.AirportIdent}\",\"family\":\"{_boardFamily}\"}}").RootElement);
+        }
+        catch (Exception ex)
+        {
+            _submitStatus = ex.Message;
+            Push();
+        }
+    }
+
+    private async Task EnsureAccessTokenAsync()
+    {
+        if (_session == null) throw new InvalidOperationException("Sign in first.");
+        if (DateTime.TryParse(_session.ExpiresUtc, out var expires) && expires > DateTime.UtcNow.AddMinutes(2)) return;
+        _session = await _leaderboard.RefreshAsync(_session);
+        PersistSession();
+    }
+
+    private void PersistSession()
+    {
+        _settings.SetSession(_session);
+        AppStorage.SaveSettings(_settings);
     }
 }
