@@ -1,0 +1,12 @@
+body {
+    margin: 0;
+    background: #1b1f24;
+    color: #f2f2f2;
+    font-family: Segoe UI, sans-serif;
+}
+#coach { padding: 12px; }
+h1 { font-size: 16px; margin: 0 0 8px; }
+button { margin: 8px 6px 0 0; }
+#credit { margin-top: 10px; color: #9aa6b2; font-size: 11px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#credit img { width: 18px; height: 18px; object-fit: contain; display: block; border-radius: 4px; background: #fff; }
+#credit:hover { color: #f2f2f2; }

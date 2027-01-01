@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <RootNamespace>MsfsLandingCoach</RootNamespace>
+    <AssemblyName>MsfsLandingCoach</AssemblyName>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Company>BROWNKAPITAAL.COM</Company>
+    <Authors>BROWNKAPITAAL.COM developers</Authors>
+    <Product>MSFS Landing Coach</Product>
+    <Copyright>Copyright © 2026 BROWNKAPITAAL.COM developers</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MsfsLandingCoach.Core\MsfsLandingCoach.Core.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.8" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.FlightSimulator.SimConnect">
+      <HintPath>..\..\lib\Microsoft.FlightSimulator.SimConnect.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\lib\SimConnect.dll" Link="SimConnect.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\lib\SimConnect.dll')" />
+    <None Include="..\..\data\airports.csv" Link="data\airports.csv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\panel\**\*" Link="panel\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="www\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="www\countries.geo.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

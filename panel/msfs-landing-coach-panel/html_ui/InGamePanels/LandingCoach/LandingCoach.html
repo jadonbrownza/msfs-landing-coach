@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="/SCSS/common.css" />
+    <link rel="stylesheet" href="LandingCoach.css" />
+    <script type="text/javascript" src="/JS/coherent.js"></script>
+    <script type="text/javascript" src="/JS/common.js"></script>
+    <script type="text/javascript" src="/JS/dataStorage.js"></script>
+    <script type="text/javascript" src="/JS/buttons.js"></script>
+    <script type="text/javascript" src="/JS/Services/ToolBarPanels.js"></script>
+    <script type="text/javascript" src="/Pages/VCockpit/Instruments/Shared/BaseInstrument.js"></script>
+    <link rel="import" href="/templates/ingameUi/ingameUi.html" />
+    <link rel="import" href="/templates/ingameUiHeader/ingameUiHeader.html" />
+    <script type="text/javascript" src="LandingCoach.js"></script>
+</head>
+<body class="border-box">
+    <ingamepanel-landing-coach>
+        <ingame-ui id="LandingCoach" panel-id="PANEL_LANDING_COACH" title="Landing Coach" class="ingameUiFrame panelInvisible" content-fit="true" min-width="220" min-height="180">
+            <div id="coach">
+                <div id="status">Start MSFS Landing Coach on this PC</div>
+                <div>Airport <span id="airport">-</span></div>
+                <div>Runway <span id="runway">-</span></div>
+                <div>Height <span id="height">-</span></div>
+                <div>Altitude <span id="altitude">-</span></div>
+                <div>Speed <span id="airspeed">-</span></div>
+                <div>Score <span id="score">-</span></div>
+                <button id="defaults">Defaults</button>
+                <button id="place">Start approach</button>
+                <button id="resume">Start flying</button>
+                <button id="next">Next airport</button>
+                <div id="credit"><img src="brownkapitaal-logo.png" alt=""><span>Written by BROWNKAPITAAL.COM developers</span></div>
+            </div>
+        </ingame-ui>
+    </ingamepanel-landing-coach>
+</body>
+</html>

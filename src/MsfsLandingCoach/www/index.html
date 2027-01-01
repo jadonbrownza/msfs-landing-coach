@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>MSFS Landing Coach</title>
+  <link rel="icon" href="app-icon.png" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <div id="boot" class="boot">
+    <div class="boot-card">
+      <canvas id="bootCanvas"></canvas>
+      <div class="boot-copy">
+        <div class="boot-title">Landing Coach</div>
+        <div class="boot-status">Preparing the approach</div>
+        <a class="bk-credit boot-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>Written by BROWNKAPITAAL.COM developers</span></a>
+      </div>
+    </div>
+  </div>
+  <div id="titlebar" class="titlebar">
+    <div id="titleDrag" class="titlebar-drag"><img src="app-icon.png" alt="">MSFS Landing Coach</div>
+    <div class="titlebar-buttons">
+      <button id="winMin" type="button" aria-label="Minimize">–</button>
+      <button id="winMax" type="button" aria-label="Maximize">□</button>
+      <button id="winClose" type="button" aria-label="Close">×</button>
+    </div>
+  </div>
+  <div class="shell">
+  <aside id="sidebar">
+    <div class="brand"><img src="app-icon.png" alt=""><span>Landing Coach</span></div>
+    <nav class="nav-list">
+      <button data-view="approach" class="nav active" aria-label="Approach" data-tip="Approach">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16"/><path d="M7 18 12 6l5 12"/><path d="M9.2 13h5.6"/></svg>
+        <span>Approach</span>
+      </button>
+      <button data-view="aircraft" class="nav" aria-label="Aircraft" data-tip="Aircraft">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 13.4 9.2 21 12.4v1.5l-7.6-1.1L12 21.2l-1.4-8.4L3 13.9v-1.5L10.6 9.2z"/></svg>
+        <span>Aircraft</span>
+      </button>
+      <button data-view="landing" class="nav" aria-label="Landing" data-tip="Landing">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M6 19 9 8h6l3 11"/><path d="M12 8v11"/><circle cx="12" cy="14.5" r="1.2"/></svg>
+        <span>Landing</span>
+      </button>
+      <button data-view="history" class="nav" aria-label="History" data-tip="History">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.8"/></svg>
+        <span>History</span>
+      </button>
+      <button data-view="settings" class="nav" aria-label="Settings" data-tip="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 7.2l1.9 1.1M17.3 15.7l1.9 1.1M4.8 16.8l1.9-1.1M17.3 8.3l1.9-1.1"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+    <button id="sidebarCollapse" class="sidebar-collapse" type="button" aria-label="Collapse sidebar" data-tip="Collapse sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 9 12l5.5 6"/></svg>
+    </button>
+    <div id="sidebarResize" class="sidebar-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"></div>
+  </aside>
+  <main>
+    <section id="approach" class="view active">
+      <header>
+        <h1>Approach setup</h1>
+        <p>Search by city, airport name, or code. Or click Random airport for a field this aircraft can land on.</p>
+      </header>
+      <div class="split">
+        <div class="card controls">
+          <div class="airport-pick">
+            <button id="next" class="primary airport-random" disabled>Random airport</button>
+            <button id="configureFilters" type="button">Configure</button>
+          </div>
+          <label>Airport, city, or code <input id="airport" value="" placeholder="Johannesburg, Cape Town, FAOR" /></label>
+          <div id="searchResults" class="results"></div>
+          <div id="airportConfirm" class="confirm" hidden>
+            <svg id="globe" class="chart" viewBox="0 0 280 168" role="img" aria-label="Airport location"></svg>
+            <div id="confirmName" class="map-title"></div>
+            <div id="confirmMeta" class="muted"></div>
+            <button id="load" class="primary">Use this airport</button>
+          </div>
+          <div id="approachSetup" class="approach-setup" hidden>
+            <div id="runwayReason" class="muted"></div>
+            <label>Start on
+              <select id="pattern"></select>
+            </label>
+            <div id="legs" class="legs"></div>
+            <label class="check"><input id="surprises" type="checkbox" /> ATC surprises on the next approach</label>
+            <label>Distance NM <input id="distance" type="number" min="1" max="15" step="0.1" value="6" /></label>
+            <label>Height above runway ft <input id="height" type="number" min="400" max="5000" step="10" value="1500" /></label>
+            <label class="check"><input id="matchGlide" type="checkbox" checked /> Keep height on the 3° path</label>
+            <div id="glideGuide" class="glide-guide">
+              <b>Approach path</b>
+              <svg id="glideGraph" class="chart" viewBox="0 0 300 156" role="img" aria-label="Approach path"></svg>
+              <span id="glideStatus"></span>
+            </div>
+            <div id="msl" class="readout"></div>
+            <div id="brief" class="brief"></div>
+            <div class="actions approach-actions">
+              <button id="proper">Proper defaults</button>
+              <button id="random">Randomized defaults</button>
+              <button id="place" class="primary">Start approach</button>
+              <button id="resume" disabled>Start flying</button>
+              <button id="reset">Reset approach</button>
+            </div>
+          </div>
+        </div>
+        <div class="card map-card">
+          <div class="map-head">
+            <div>
+              <div class="card-title">Airport and runways</div>
+              <div id="mapTitle" class="map-title">Load an airport</div>
+              <div id="mapPlace" class="map-place" hidden></div>
+            </div>
+            <div class="map-legend">
+              <span><i class="swatch selected"></i>Landing runway</span>
+              <span><i class="swatch other"></i>Other runway</span>
+              <span><i class="swatch path"></i>Still to fly</span>
+              <span><i class="swatch pattern"></i>Full pattern</span>
+            </div>
+          </div>
+          <svg id="map" class="chart" viewBox="0 0 720 560" role="img" aria-label="Airport and runways"></svg>
+          <div id="atis" class="atis" hidden>
+            <div class="atis-head">
+              <div class="card-title">ATIS</div>
+              <div id="atisDifficulty" class="atis-difficulty" hidden></div>
+              <div id="atisSource" class="muted"></div>
+            </div>
+            <div id="atisRaw" class="atis-raw"></div>
+            <div id="atisGrid" class="atis-grid"></div>
+            <div id="atisNote" class="muted" hidden></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="aircraft" class="view">
+      <header>
+        <h1>Aircraft</h1>
+        <p>The aeroplane currently loaded in the simulator, with the speeds that matter for landing.</p>
+      </header>
+      <div id="aircraftEmpty" class="empty">Connect MSFS and load a flight to see the aircraft.</div>
+      <div id="aircraftBody" hidden>
+        <div class="aircraft-hero card">
+          <div class="aircraft-copy">
+            <div class="card-title">Now flying</div>
+            <div id="aircraftName" class="map-title"></div>
+            <div id="aircraftLive" class="muted"></div>
+            <div id="aircraftChips" class="aircraft-chips"></div>
+          </div>
+          <div id="aircraftArt" class="aircraft-art" aria-hidden="true"></div>
+        </div>
+        <div class="card-title aircraft-section">Landing speeds</div>
+        <div id="aircraftLanding" class="metrics aircraft-metrics"></div>
+        <div class="card-title aircraft-section">Other reference speeds</div>
+        <div id="aircraftStats" class="metrics aircraft-metrics"></div>
+      </div>
+    </section>
+
+    <section id="landing" class="view">
+      <header>
+        <h1>Landing</h1>
+        <div id="landingAirport" class="map-title" hidden></div>
+        <div id="landingPlace" class="map-place" hidden></div>
+        <p id="landingMeta">The debrief appears after touchdown.</p>
+        <p id="landingStart" class="muted" hidden></p>
+      </header>
+      <div id="landingEmpty" class="empty">No landing yet.</div>
+      <div id="landingBody" class="landing-stack" hidden>
+        <div class="score-row">
+          <div class="score-card">
+            <button id="scoreNum" class="score" type="button" disabled>—</button>
+            <div id="grade" class="grade"></div>
+            <div id="summary" class="muted"></div>
+            <div id="scoreReplay" class="muted score-replay" hidden>Click the score to replay</div>
+            <div id="redoBar" class="redo-bar" hidden>
+              <p id="redoNote" class="muted"></p>
+              <button id="redo" class="primary" type="button">Redo</button>
+            </div>
+          </div>
+          <div id="metrics" class="metrics"></div>
+        </div>
+        <div class="split">
+          <div class="card"><div class="card-title">Top-down, feet from the centreline</div><svg id="top" class="chart" viewBox="0 0 640 280" role="img" aria-label="Top-down track, left and right of the centreline"></svg></div>
+          <div class="card"><div class="card-title">Side profile and 3° glidepath</div><svg id="side" class="chart" viewBox="0 0 640 280" role="img" aria-label="Side profile"></svg></div>
+        </div>
+        <div class="card"><div class="card-title">Runway and touchdown</div><svg id="runway" class="chart" viewBox="0 0 980 220" role="img" aria-label="Runway and touchdown, left and right of the centreline"></svg></div>
+        <div class="card"><div class="card-title">Debrief</div><pre id="debrief"></pre></div>
+        <div class="card"><div class="card-title">What was scored</div><table id="items"></table></div>
+        <div id="techniquesCard" class="card"><div class="card-title">Techniques</div><div id="techniques"></div></div>
+        <div id="aiDebriefCard" class="card" hidden>
+          <div class="card-title">Instructor notes</div>
+          <pre id="aiDebrief"></pre>
+          <div id="aiKeyNotice" class="ai-key-notice" hidden>
+            <p>These are the measured stats for this landing. An OpenAI key would add instructor notes with much more context about the approach, the weather, and what to practise next.</p>
+            <button id="openAiSettings" type="button">Add an OpenAI key in Settings</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="history" class="view">
+      <header>
+        <h1>History</h1>
+        <p>Open a saved landing to see the same debrief again.</p>
+      </header>
+      <div id="historyEmpty" class="history-empty card">
+        <img id="historyArt" src="plane-high.png" alt="">
+        <div>
+          <div class="map-title">No landings yet</div>
+          <p class="muted">Fly an approach and the scored debrief will be saved here.</p>
+        </div>
+      </div>
+      <div id="historyList" class="history"></div>
+    </section>
+
+    <section id="settings" class="view">
+      <header>
+        <h1>Settings</h1>
+        <p>Choose where Random airport can pick from. That button stays available, so you can leave a field you do not want.</p>
+      </header>
+      <div class="settings-grid">
+        <div class="card controls">
+          <div class="card-title">Random airport</div>
+          <label>Minimum passing score <input id="scoreMin" type="number" min="0" max="100" value="90" /></label>
+          <p class="muted">A landing passes at this score or higher. Scores run from 0 to 100.</p>
+          <label>Continent
+            <input type="hidden" id="continent" value="" />
+            <div class="picker" id="continentPicker">
+              <button type="button" class="picker-button" id="continentButton">Any continent</button>
+              <div class="picker-panel" id="continentPanel" hidden>
+                <input class="picker-search" id="continentSearch" type="search" placeholder="Search continents" />
+                <div class="picker-list" id="continentList"></div>
+              </div>
+            </div>
+          </label>
+          <label>Country
+            <input type="hidden" id="country" value="" />
+            <div class="picker" id="countryPicker">
+              <button type="button" class="picker-button" id="countryButton">Any country</button>
+              <div class="picker-panel" id="countryPanel" hidden>
+                <input class="picker-search" id="countrySearch" type="search" placeholder="Search countries" />
+                <div class="picker-list" id="countryList"></div>
+              </div>
+            </div>
+          </label>
+          <label>Airport size
+            <input type="hidden" id="size" value="" />
+            <div class="picker" id="sizePicker">
+              <button type="button" class="picker-button" id="sizeButton">Any size</button>
+              <div class="picker-panel" id="sizePanel" hidden>
+                <div class="picker-list" id="sizeList"></div>
+              </div>
+            </div>
+          </label>
+          <label>Time of day
+            <select id="daylight">
+              <option value="">Any time</option>
+              <option value="day">Day</option>
+              <option value="night">Night</option>
+              <option value="always-day">Always day</option>
+              <option value="always-night">Always night</option>
+            </select>
+          </label>
+          <p class="muted">Day and Night follow the sun at each airport right now. Always day and Always night keep every airport available and set the simulator clock to the brightest or darkest time there. Weather stays as it is in the sim.</p>
+        </div>
+        <div class="card controls">
+          <div class="card-title">Flying</div>
+          <p class="muted" id="pauseHint">After placing or resetting, the coach waits for scenery, then pauses. That pause is the same as your unpause button, so the propeller keeps turning and you can start flying with that button or Start flying.</p>
+          <label class="check"><input id="matchGlideSetting" type="checkbox" checked /> Keep height on the 3° path when distance changes</label>
+          <label class="check"><input id="mfdRouteSetting" type="checkbox" /> Show the route to the airport on the MFD</label>
+          <p class="muted">When this is on, choosing an airport loads a direct route so the map can draw the line to that field.</p>
+          <label class="check"><input id="continuationSetting" type="checkbox" /> Continuation mode</label>
+          <p class="muted">After you stop, the grade appears in a corner of the sim. A score below the minimum passing score returns you to the start of this approach. A passing score takes you to the next airport. After scenery loads, the same unpause overlay as Start approach appears so you can start flying.</p>
+          <label class="check"><input id="celebrationSoundSetting" type="checkbox" checked /> Play the celebration sound</label>
+          <p class="muted">A passing landing plays confetti. Turn the sound off if you fly in silence.</p>
+        </div>
+        <div class="card controls">
+          <div class="card-title">Optional written debrief</div>
+          <div class="key-block">
+            <label>OpenAI key <input id="apiKey" type="password" autocomplete="off" /></label>
+            <p id="keyStatus" class="key-status missing">No key saved yet.</p>
+            <p class="muted">Without a key, the landing report shows the score and measured stats. A key adds instructor notes with more context about the landing. Create a key on the OpenAI site, copy it, then paste it here.</p>
+            <div class="actions">
+              <button id="saveKey" type="button">Save key</button>
+              <button id="testKey" type="button">Test key</button>
+              <button id="openKeys" type="button">Open OpenAI API keys</button>
+            </div>
+            <p id="keyTest" class="muted">Load models also checks the key, and then lists models you can use.</p>
+          </div>
+          <label>Model <input id="model" value="gpt-4.1-mini" /></label>
+          <div class="actions">
+            <button id="loadModels">Load models</button>
+          </div>
+        </div>
+        <div class="card controls">
+          <div class="card-title">In-sim panel</div>
+          <p class="muted">Copies the Landing Coach panel into the MSFS 2024 Community folder. Restart the sim afterwards. The desktop app must stay open for the panel to connect.</p>
+          <div class="actions">
+            <button id="installPanel">Install in-sim panel</button>
+            <button id="saveSettings" class="primary">Save settings</button>
+          </div>
+        </div>
+        <div class="card controls">
+          <div class="card-title">About</div>
+          <a class="bk-credit about-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>This software is written by BROWNKAPITAAL.COM developers.</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+  </div>
+
+  <footer id="footer" class="footer waiting">
+    <span class="conn-state"><i class="dot"></i><span id="conn">Waiting for MSFS</span></span>
+    <span id="footerAircraft">Aircraft: not loaded</span>
+    <span id="footerAirport"></span>
+    <a class="bk-credit footer-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>Written by BROWNKAPITAAL.COM developers</span></a>
+  </footer>
+
+  <div id="pageLoad" class="page-load" hidden>
+    <div class="page-load-card">
+      <div class="page-load-brand">
+        <img src="app-icon.png" alt="">
+        <span>Landing Coach</span>
+      </div>
+      <div class="page-load-spinner" aria-hidden="true"></div>
+      <div id="pageLoadText" class="page-load-text">Loading a random airport</div>
+      <button id="pageLoadFly" class="primary" type="button" hidden>Start flying</button>
+      <a class="bk-credit page-load-credit" href="https://brownkapitaal.com" title="Open BROWNKAPITAAL.COM"><img src="brownkapitaal-logo.png" alt=""><span>Written by BROWNKAPITAAL.COM developers</span></a>
+    </div>
+  </div>
+
+  <div id="skipConfirm" class="skip-confirm" hidden>
+    <div class="skip-card card">
+      <div class="map-title">Leave this airport?</div>
+      <p class="muted">This approach has started. Random airport will leave it and pick another field.</p>
+      <div class="actions">
+        <button id="skipCancel" type="button">Stay here</button>
+        <button id="skipOk" class="primary" type="button">Random airport</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="reveal" class="reveal" hidden>
+    <div class="reveal-card">
+      <canvas id="revealCanvas"></canvas>
+      <div class="reveal-copy">
+        <div id="revealKicker" class="reveal-kicker">You passed</div>
+        <div id="revealScore" class="reveal-score">0</div>
+        <div id="revealGrade" class="reveal-grade"></div>
+        <div id="revealPlace" class="reveal-place"></div>
+      </div>
+    </div>
+    <button id="revealReport" class="primary reveal-report" type="button">See the landing report</button>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
